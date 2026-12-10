@@ -36,7 +36,7 @@
     { code: 'MK', ar: 'مقدونيا الشمالية', cities: [['SKP', 'سكوبيه']], base: 230 },
     { code: 'BG', ar: 'بلغاريا', cities: [['SOF', 'صوفيا']], base: 180 },
     { code: 'RO', ar: 'رومانيا', cities: [['BUH', 'بوخارست']], base: 185 },
-    { code: 'MD', ar: 'مولدوفا', cities: [['KIV', 'كيشيناو']], base: 230 },
+    { code: 'MD', ar: 'مولدوفا', cities: [['RMO', 'كيشيناو']], base: 230 },
     { code: 'LT', ar: 'ليتوانيا', cities: [['VNO', 'فيلنيوس']], base: 230 },
     { code: 'LV', ar: 'لاتفيا', cities: [['RIX', 'ريغا']], base: 240 },
     { code: 'EE', ar: 'إستونيا', cities: [['TLL', 'تالين']], base: 250 },

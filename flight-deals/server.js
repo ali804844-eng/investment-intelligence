@@ -71,42 +71,59 @@ async function getJson(url, attempt = 0) {
   return Array.isArray(j.data) ? j.data : [];
 }
 
-/* all cached round-trip fares from ORIGIN to dest departing in month */
+/* All cached fares for one leg type, every date (fewer calls than one per month).
+   kind: rt = MCT->city round trip, out = MCT->city one-way, back = city->MCT one-way */
 const cache = new Map();
-async function fetchMonth(dest, month) {
-  const key = `${dest}|${month}|${CURRENCY}`;
+async function fetchLeg(kind, city) {
+  const key = `${kind}|${city}|${CURRENCY}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.t < CACHE_TTL) return hit.v;
-  const url = new URL(API);
-  const q = {
-    origin: ORIGIN, destination: dest, departure_at: month,
-    one_way: 'false', direct: 'false', unique: 'false',
-    sorting: 'price', currency: CURRENCY, limit: '1000', page: '1'
-  };
-  for (const [k, v] of Object.entries(q)) url.searchParams.set(k, v);
-  const v = await limit(() => getJson(url));
-  cache.set(key, { t: Date.now(), v });
-  return v;
+  const [origin, destination] = kind === 'back' ? [city, ORIGIN] : [ORIGIN, city];
+  const rows = [];
+  for (let page = 1; page <= 5; page++) {
+    const url = new URL(API);
+    const q = {
+      origin, destination, one_way: kind === 'rt' ? 'false' : 'true',
+      direct: 'false', unique: 'false', sorting: 'price', currency: CURRENCY, limit: '1000', page: String(page)
+    };
+    for (const [k, v] of Object.entries(q)) url.searchParams.set(k, v);
+    const data = await limit(() => getJson(url));
+    rows.push(...data);
+    if (data.length < 1000) break;
+  }
+  cache.set(key, { t: Date.now(), v: rows });
+  return rows;
 }
 
-function pickBest(rows, minN, maxN, city) {
-  let best = null;
-  for (const x of rows) {
-    if (!x.return_at || !x.departure_at || typeof x.price !== 'number') continue;
+const day = (s) => (s || '').slice(0, 10);
+const link = (x) => (x && x.link ? 'https://www.aviasales.com' + x.link : null);
+
+/* best fare per month for one city: a real round trip, or two one-way tickets if cheaper */
+function bestByMonth(months, city, rt, out, back, minN, maxN) {
+  const best = Object.fromEntries(months.map((m) => [m, null]));
+  const take = (m, cand) => { if (m in best && (!best[m] || cand.price < best[m].price)) best[m] = cand; };
+  for (const x of rt) {
+    if (!x.return_at || typeof x.price !== 'number') continue;
     const n = nights(x.departure_at, x.return_at);
     if (n < minN || n > maxN) continue;
-    if (!best || x.price < best.price) {
-      best = {
-        price: x.price,
-        depart: x.departure_at.slice(0, 10),
-        ret: x.return_at.slice(0, 10),
-        nights: n,
-        airline: x.airline || '',
-        transfers: x.transfers ?? null,
-        returnTransfers: x.return_transfers ?? null,
-        city,
-        link: x.link ? 'https://www.aviasales.com' + x.link : null
-      };
+    take(x.departure_at.slice(0, 7), {
+      kind: 'rt', price: x.price, depart: day(x.departure_at), ret: day(x.return_at), nights: n, city,
+      airline: x.airline || '', transfers: x.transfers ?? null, returnTransfers: x.return_transfers ?? null, link: link(x), linkBack: null
+    });
+  }
+  for (const o of out) {
+    if (typeof o.price !== 'number') continue;
+    const m = o.departure_at.slice(0, 7);
+    if (!(m in best)) continue;
+    for (const b of back) {
+      if (typeof b.price !== 'number') continue;
+      const n = nights(o.departure_at, b.departure_at);
+      if (n < minN || n > maxN) continue;
+      take(m, {
+        kind: 'pair', price: o.price + b.price, depart: day(o.departure_at), ret: day(b.departure_at), nights: n, city,
+        airline: [o.airline, b.airline].filter(Boolean).join(' + '), transfers: o.transfers ?? null, returnTransfers: b.transfers ?? null,
+        link: link(o), linkBack: link(b)
+      });
     }
   }
   return best;
@@ -114,19 +131,19 @@ function pickBest(rows, minN, maxN, city) {
 
 async function searchCountry(country, minN, maxN) {
   const months = monthList();
-  const result = months.map((month) => ({ month, best: null, errors: [] }));
-  await Promise.all(country.cities.flatMap(([city]) =>
-    months.map(async (month, i) => {
-      try {
-        const b = pickBest(await fetchMonth(city, month), minN, maxN, city);
-        if (b && (!result[i].best || b.price < result[i].best.price)) result[i].best = b;
-      } catch (e) {
-        result[i].errors.push(`${city}: ${e.message}`);
-      }
-    })
-  ));
-  const allFailed = result.every((m) => m.errors.length === country.cities.length);
-  return { allFailed, months: result.map(({ month, best, errors }) => ({ month, best, error: errors[0] || null })) };
+  const result = months.map((month) => ({ month, best: null, error: null }));
+  let failed = 0;
+  await Promise.all(country.cities.map(async ([city]) => {
+    try {
+      const [rt, out, back] = await Promise.all(['rt', 'out', 'back'].map((k) => fetchLeg(k, city)));
+      const b = bestByMonth(months, city, rt, out, back, minN, maxN);
+      result.forEach((r) => { const c = b[r.month]; if (c && (!r.best || c.price < r.best.price)) r.best = c; });
+    } catch (e) {
+      failed++;
+      result.forEach((r) => { r.error = r.error || `${city}: ${e.message}`; });
+    }
+  }));
+  return { allFailed: failed === country.cities.length, months: result };
 }
 
 /* ---------- http ---------- */

@@ -164,14 +164,24 @@ async function loadCfg() {
     const r = await fetch('api/config', { cache: 'no-store' });
     if (!r.ok) throw 0;
     st.cfg = await r.json();
-  } catch { st.cfg = { demo: true, origin: 'MCT', currency: 'OMR', months: localMonths() }; }
+  } catch {
+    st.cfg = { demo: true, origin: 'MCT', currency: 'OMR', months: localMonths() };
+    try { /* no server here: use a saved snapshot of real prices if the page ships one */
+      const r = await fetch('snapshot.json', { cache: 'no-store' });
+      if (r.ok) { st.snap = await r.json(); st.cfg = { demo: false, snapshot: true, origin: st.snap.origin, currency: st.snap.currency, months: st.snap.months }; }
+    } catch {}
+  }
+  const real = 'أرخص أسعار وجدها المسافرون مؤخراً في Travelpayouts / Aviasales، للشخص الواحد، درجة سياحية. «تذكرتان منفصلتان» تعني جمع تذكرة ذهاب وتذكرة عودة منفصلتين. تأكد من السعر النهائي عند الحجز.';
   $('#note').innerHTML = st.cfg.demo
     ? '<b>وضع تجريبي:</b> الأسعار المعروضة توضيحية وليست حقيقية. لتظهر أسعار حقيقية شغّل الخادم المرفق مع مفتاح Travelpayouts (الشرح في ملف README).'
-    : 'بيانات حقيقية من Travelpayouts / Aviasales: أرخص أسعار وجدها المسافرون مؤخراً، للشخص الواحد، درجة سياحية. تأكد من السعر النهائي عند الحجز.';
+    : st.cfg.snapshot
+      ? `<b>لقطة أسعار حقيقية</b> أُخذت في ${esc(new Date(st.snap.at).toLocaleString('ar-u-nu-latn'))}، ولا تتحدث من هنا. للتحديث شغّل الخادم المرفق. ${real}`
+      : real;
 }
 
 async function fetchCountry(c, minN, maxN) {
   if (st.cfg.demo) { await new Promise((r) => setTimeout(r, 40)); return demoCountry(c, minN, maxN); }
+  if (st.cfg.snapshot) { await new Promise((r) => setTimeout(r, 15)); return st.snap.res[c.code] || { months: st.cfg.months.map((month) => ({ month, best: null })) }; }
   const r = await fetch(`api/country?code=${c.code}&min=${minN}&max=${maxN}`);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
@@ -186,6 +196,7 @@ async function run() {
   st.running = true; st.res = {}; st.nights = [minN, maxN];
   $('#go').disabled = true; $('#go').textContent = 'جارٍ البحث…'; $('#prog').classList.add('on');
   await loadCfg();
+  if (st.cfg.snapshot) { [minN, maxN] = st.snap.nights; $('#minN').value = minN; $('#maxN').value = maxN; st.nights = [minN, maxN]; }
   let done = 0; const list = COUNTRIES.slice(); const total = list.length;
   const tick = () => { $('#barI').style.width = (done / total * 100) + '%'; $('#progT').textContent = `تم فحص ${done} من ${total} دولة × ${st.cfg.months.length} أشهر`; };
   tick();
@@ -197,18 +208,19 @@ async function run() {
       done++; tick(); render();
     }
   };
-  await Promise.all(Array.from({ length: st.cfg.demo ? 8 : 4 }, worker));
+  await Promise.all(Array.from({ length: st.cfg.demo || st.cfg.snapshot ? 8 : 4 }, worker));
   st.at = new Date(); st.running = false;
   $('#go').disabled = false; $('#go').textContent = 'ابحث مجدداً';
   $('#progT').textContent = `اكتمل البحث: ${total} دولة · ${st.at.toLocaleString('ar-u-nu-latn')}`;
   render();
-  if (!st.cfg.demo) store.set('last', { cfg: st.cfg, res: st.res, at: st.at.toISOString(), nights: st.nights });
+  if (!st.cfg.demo && !st.cfg.snapshot) store.set('last', { cfg: st.cfg, res: st.res, at: st.at.toISOString(), nights: st.nights });
 }
 
 /* --- render --- */
 const minOf = (code) => { const ps = (st.res[code]?.months || []).map((m) => m.best?.price).filter((p) => p != null); return ps.length ? Math.min(...ps) : Infinity; };
 const stops = (b) => b.transfers == null ? '' : b.transfers === 0 ? 'مباشر' : `${b.transfers} توقف`;
 const gLink = (b) => 'https://www.google.com/travel/flights?q=' + encodeURIComponent(`Flights from ${st.cfg.origin} to ${b.city} on ${b.depart} through ${b.ret}`);
+const pair = (b) => b.kind === 'pair' ? ' · تذكرتان منفصلتان' : '';
 const safeUrl = (u) => (typeof u === 'string' && u.startsWith('https://')) ? u : null;
 
 function render() {
@@ -226,7 +238,7 @@ function render() {
   const deals = all.slice().sort((a, b) => a.best.price - b.best.price).slice(0, 6).map((x, i) => `
     <article class="pass${i === 0 ? ' top' : ''}"><div class="l"><h3>${esc(x.c.ar)}</h3>
       <div class="m">${esc(CITY[x.best.city] || x.best.city)} · ${dFmt.format(asDate(x.best.depart))} ← ${dFmt.format(asDate(x.best.ret))}</div>
-      <div class="m">${x.best.nights} ليلة · ${esc(stops(x.best))}</div></div>
+      <div class="m">${x.best.nights} ليلة · ${esc(stops(x.best))}${pair(x.best)}</div></div>
       <div class="r"><div class="price">${money(x.best.price)}</div><a class="m" href="#c-${x.c.code}">التفاصيل</a></div></article>`).join('');
 
   const head = st.cfg.months.map((m) => `<th>${mShort.format(asDate(m))}<br><small>${m.slice(0, 4)}</small></th>`).join('');
@@ -243,11 +255,11 @@ function render() {
       ${r.error ? `<p class="err">تعذّر جلب الأسعار: ${esc(r.error)}</p>` : ''}
       <table class="stack"><thead><tr><th>الشهر</th><th>الرحلة</th><th>التوقف</th><th style="text-align:end">السعر</th><th>احجز</th></tr></thead><tbody>
       ${r.months.map((m) => { const b = m.best; if (!b) return `<tr><td class="m">${mFmt.format(asDate(m.month))}</td><td class="d" colspan="4"><small>لا توجد رحلة بين ${minN} و${maxN} ليلة في البيانات</small></td></tr>`;
-        const av = safeUrl(b.link);
+        const av = safeUrl(b.link), ab = safeUrl(b.linkBack);
         return `<tr${b.price === mn ? ' class="best"' : ''}><td class="m">${mFmt.format(asDate(m.month))}</td>
-          <td class="d">${dFmt.format(asDate(b.depart))} ← ${dFmt.format(asDate(b.ret))}<small>${b.nights} ليلة · ${esc(CITY[b.city] || b.city)}${b.airline ? ' · ' + esc(b.airline) : ''}</small></td>
+          <td class="d">${dFmt.format(asDate(b.depart))} ← ${dFmt.format(asDate(b.ret))}<small>${b.nights} ليلة · ${esc(CITY[b.city] || b.city)}${b.airline ? ' · ' + esc(b.airline) : ''}${pair(b)}</small></td>
           <td class="s">${esc(stops(b))}</td><td class="p">${money(b.price)}</td>
-          <td class="k">${st.cfg.demo ? '<small>تجريبي</small>' : `${av ? `<a href="${esc(av)}" target="_blank" rel="noopener">Aviasales</a>` : ''}<a href="${esc(gLink(b))}" target="_blank" rel="noopener">Google</a>`}</td></tr>`; }).join('')}
+          <td class="k">${st.cfg.demo ? '<small>تجريبي</small>' : `${av ? `<a href="${esc(av)}" target="_blank" rel="noopener">${ab ? 'ذهاب' : 'Aviasales'}</a>` : ''}${ab ? `<a href="${esc(ab)}" target="_blank" rel="noopener">عودة</a>` : ''}<a href="${esc(gLink(b))}" target="_blank" rel="noopener">Google</a>`}</td></tr>`; }).join('')}
       </tbody></table></article>`;
   }).join('');
 
@@ -255,7 +267,7 @@ function render() {
   <section class="band"><div class="wrap"><h2>أرخص ${Math.min(6, all.length)} صفقات</h2>
     <p class="sub">ذهاب وعودة من ${esc(st.cfg.origin)} · إقامة ${minN}–${maxN} ليلة${st.running ? ' · البحث مستمر…' : ''}</p><div class="deals">${deals || '<p class="sub">لا توجد أسعار بعد.</p>'}</div></div></section>
   <section class="band" style="background:var(--sand)"><div class="wrap"><h2>تقويم الأسعار: كل دولة × كل شهر</h2>
-    <p class="sub">أرخص سعر ذهاب وعودة لكل شهر. الإطار البرتقالي = أرخص شهر للدولة. مرّر المؤشر على الخانة لترى التواريخ.</p>
+    <p class="sub">أرخص سعر ذهاب وعودة لكل شهر. الإطار البرتقالي = أرخص شهر للدولة. مرّر المؤشر على الخانة لترى التواريخ. وُجدت أسعار في ${all.length} من ${done.length * st.cfg.months.length} خانة.</p>
     <div class="tools"><input id="q" type="search" placeholder="ابحث عن دولة أو مدينة" value="${esc(st.filter)}" aria-label="بحث">
       <select id="sort" aria-label="الترتيب"><option value="price">الأرخص أولاً</option><option value="name">أبجدياً</option></select></div>
     <div class="scroll"><table class="grid"><thead><tr><th>الدولة</th>${head}</tr></thead><tbody>${grid}</tbody></table></div>
@@ -276,7 +288,7 @@ $('#dots').innerHTML = [[70,80],[95,62],[120,90],[150,70],[88,118],[135,128],[16
 (async () => {
   await loadCfg();
   const last = store.get('last', null);
-  if (last && !st.cfg.demo && last.cfg?.months?.[0] === st.cfg.months[0]) {
+  if (last && !st.cfg.demo && !st.cfg.snapshot && last.cfg?.months?.[0] === st.cfg.months[0]) {
     Object.assign(st, { res: last.res, nights: last.nights, at: new Date(last.at) });
     $('#prog').classList.add('on'); $('#barI').style.width = '100%';
     $('#progT').textContent = `آخر بحث: ${st.at.toLocaleString('ar-u-nu-latn')} · اضغط الزر لتحديث الأسعار`;
