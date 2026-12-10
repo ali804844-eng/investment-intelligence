@@ -17,6 +17,16 @@
 
 لعرض لقطة أسعار بدون خادم، ضع ملف `snapshot.json` بجانب `index.html` بنفس شكل ردود `/api/country`.
 
+## الأسعار الحية من Google Flights (المصدر الرئيسي)
+
+عند وضع `SERPAPI_KEY` يجلب الخادم الأسعار من Google Flights عبر خدمة [SerpApi](https://serpapi.com) (ميزة Google Travel Explore). بحث واحد لكل شهر ولكل مدة («أسبوع» و«أسبوعان») يغطي كل أوروبا، أي 12 إلى 14 بحثاً لكل ضغطة زر. الخطة المجانية في SerpApi تعطي 250 بحثاً شهرياً، والنتائج تُحفظ 6 ساعات حتى لا يُستهلك الرصيد عند تكرار البحث.
+
+Google Explore يغطي الأشهر الستة القادمة فقط. للشهر السابع، ولأي خانة لا يعرض لها Google سعراً، يستخدم الخادم أسعار Travelpayouts إن وُضع `TRAVELPAYOUTS_TOKEN`، وتظهر بجانبها نجمة * لأنها تقريبية.
+
+```bash
+SERPAPI_KEY=your_serpapi_key TRAVELPAYOUTS_TOKEN=your_token node server.js
+```
+
 ## التشغيل
 
 يلزم Node.js 18 أو أحدث، ولا توجد أي حزم إضافية.
@@ -42,6 +52,9 @@ TRAVELPAYOUTS_TOKEN=your_token node server.js
 | `CURRENCY` | `omr` | العملة (مثل `usd` إن لم تدعم الواجهة الريال العُماني) |
 | `CACHE_HOURS` | `3` | مدة حفظ النتائج في ذاكرة الخادم |
 | `MAX_PARALLEL` | `5` | أقصى عدد طلبات متزامنة إلى Travelpayouts |
+| `SERPAPI_KEY` | — | مفتاح SerpApi للأسعار الحية من Google Flights |
+| `GOOGLE_CACHE_HOURS` | `6` | مدة حفظ نتائج Google |
+| `GOOGLE_EXTRA_AREAS` | — | مناطق إضافية للبحث (معرّفات Google مثل `/m/01znc_` لتركيا)، مفصولة بفواصل |
 
 ## النشر على الإنترنت
 
