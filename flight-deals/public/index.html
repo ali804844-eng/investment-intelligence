@@ -171,7 +171,9 @@ async function loadCfg() {
       if (r.ok) { st.snap = await r.json(); st.cfg = { demo: false, snapshot: true, origin: st.snap.origin, currency: st.snap.currency, months: st.snap.months }; }
     } catch {}
   }
-  const real = 'أرخص أسعار وجدها المسافرون مؤخراً في Travelpayouts / Aviasales، للشخص الواحد، درجة سياحية. «تذكرتان منفصلتان» تعني جمع تذكرة ذهاب وتذكرة عودة منفصلتين. تأكد من السعر النهائي عند الحجز.';
+  const real = st.cfg.provider === 'google'
+    ? 'أسعار حية من Google Flights (عبر SerpApi)، للشخص الواحد، درجة سياحية، ذهاب وعودة. الخانات المعلّمة بنجمة * أسعار تقريبية من Aviasales حين لا يعرض Google سعراً لذلك الشهر. تأكد من السعر النهائي عند الحجز.'
+    : 'أرخص أسعار وجدها المسافرون مؤخراً في Travelpayouts / Aviasales، للشخص الواحد، درجة سياحية. «تذكرتان منفصلتان» تعني جمع تذكرة ذهاب وتذكرة عودة منفصلتين. تأكد من السعر النهائي عند الحجز.';
   $('#note').innerHTML = st.cfg.demo
     ? '<b>وضع تجريبي:</b> الأسعار المعروضة توضيحية وليست حقيقية. لتظهر أسعار حقيقية شغّل الخادم المرفق مع مفتاح Travelpayouts (الشرح في ملف README).'
     : st.cfg.snapshot
@@ -197,6 +199,7 @@ async function run() {
   $('#go').disabled = true; $('#go').textContent = 'جارٍ البحث…'; $('#prog').classList.add('on');
   await loadCfg();
   if (st.cfg.snapshot) { [minN, maxN] = st.snap.nights; $('#minN').value = minN; $('#maxN').value = maxN; st.nights = [minN, maxN]; }
+  if (st.cfg.provider === 'google') { await runGoogle(minN, maxN); return; }
   let done = 0; const list = COUNTRIES.slice(); const total = list.length;
   const tick = () => { $('#barI').style.width = (done / total * 100) + '%'; $('#progT').textContent = `تم فحص ${done} من ${total} دولة × ${st.cfg.months.length} أشهر`; };
   tick();
@@ -216,11 +219,31 @@ async function run() {
   if (!st.cfg.demo && !st.cfg.snapshot) store.set('last', { cfg: st.cfg, res: st.res, at: st.at.toISOString(), nights: st.nights });
 }
 
+async function runGoogle(minN, maxN) {
+  const total = COUNTRIES.length;
+  $('#barI').style.width = '35%'; $('#progT').textContent = 'جارٍ البحث في Google Flights عن كل أوروبا لسبعة أشهر… قد يستغرق دقيقة';
+  try {
+    const r = await fetch(`api/all?min=${minN}&max=${maxN}`);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    st.res = j.res; st.at = new Date(j.fetchedAt);
+    $('#progT').textContent = `اكتمل البحث: ${total} دولة · ${st.at.toLocaleString('ar-u-nu-latn')}`;
+    store.set('last', { cfg: st.cfg, res: st.res, at: st.at.toISOString(), nights: st.nights });
+  } catch (e) {
+    $('#progT').textContent = 'تعذّر البحث: ' + e.message;
+  }
+  $('#barI').style.width = '100%';
+  st.running = false; $('#go').disabled = false; $('#go').textContent = 'ابحث مجدداً';
+  render();
+}
+
 /* --- render --- */
 const minOf = (code) => { const ps = (st.res[code]?.months || []).map((m) => m.best?.price).filter((p) => p != null); return ps.length ? Math.min(...ps) : Infinity; };
 const stops = (b) => b.transfers == null ? '' : b.transfers === 0 ? 'مباشر' : `${b.transfers} توقف`;
 const gLink = (b) => 'https://www.google.com/travel/flights?q=' + encodeURIComponent(`Flights from ${st.cfg.origin} to ${b.city} on ${b.depart} through ${b.ret}`);
-const pair = (b) => b.kind === 'pair' ? ' · تذكرتان منفصلتان' : '';
+const pair = (b) => (b.kind === 'pair' ? ' · تذكرتان منفصلتان' : '') + (b.src === 'aviasales' && st.cfg.provider === 'google' ? ' · * سعر تقريبي من Aviasales' : '');
+const cityOf = (b) => CITY[b.city] || b.cityName || b.city;
+const star = (b) => b.src === 'aviasales' && st.cfg.provider === 'google' ? '*' : '';
 const safeUrl = (u) => (typeof u === 'string' && u.startsWith('https://')) ? u : null;
 
 function render() {
@@ -237,7 +260,7 @@ function render() {
 
   const deals = all.slice().sort((a, b) => a.best.price - b.best.price).slice(0, 6).map((x, i) => `
     <article class="pass${i === 0 ? ' top' : ''}"><div class="l"><h3>${esc(x.c.ar)}</h3>
-      <div class="m">${esc(CITY[x.best.city] || x.best.city)} · ${dFmt.format(asDate(x.best.depart))} ← ${dFmt.format(asDate(x.best.ret))}</div>
+      <div class="m">${esc(cityOf(x.best))} · ${dFmt.format(asDate(x.best.depart))} ← ${dFmt.format(asDate(x.best.ret))}</div>
       <div class="m">${x.best.nights} ليلة · ${esc(stops(x.best))}${pair(x.best)}</div></div>
       <div class="r"><div class="price">${money(x.best.price)}</div><a class="m" href="#c-${x.c.code}">التفاصيل</a></div></article>`).join('');
 
@@ -245,7 +268,7 @@ function render() {
   const grid = rows.map((c) => {
     const ms = st.res[c.code].months, mn = minOf(c.code);
     return `<tr><td class="n"><a href="#c-${c.code}">${esc(c.ar)}</a><small>${mn < Infinity ? 'من ' + money(mn) : (st.res[c.code].error ? 'تعذّر الجلب' : 'لا أسعار')}</small></td>${ms.map((m) => m.best
-      ? `<td class="c${m.best.price === mn ? ' min' : ''}" style="background:${heat(m.best.price)}" title="${esc(CITY[m.best.city] || m.best.city)} · ${m.best.depart} → ${m.best.ret} · ${m.best.nights} ليلة">${Math.round(m.best.price).toLocaleString('en')}</td>`
+      ? `<td class="c${m.best.price === mn ? ' min' : ''}" style="background:${heat(m.best.price)}" title="${esc(cityOf(m.best))} · ${m.best.depart} → ${m.best.ret} · ${m.best.nights} ليلة">${Math.round(m.best.price).toLocaleString('en')}${star(m.best)}</td>`
       : '<td class="c" title="لا توجد أسعار مخزّنة لهذا الشهر">—</td>').join('')}</tr>`;
   }).join('');
 
@@ -257,7 +280,7 @@ function render() {
       ${r.months.map((m) => { const b = m.best; if (!b) return `<tr><td class="m">${mFmt.format(asDate(m.month))}</td><td class="d" colspan="4"><small>لا توجد رحلة بين ${minN} و${maxN} ليلة في البيانات</small></td></tr>`;
         const av = safeUrl(b.link), ab = safeUrl(b.linkBack);
         return `<tr${b.price === mn ? ' class="best"' : ''}><td class="m">${mFmt.format(asDate(m.month))}</td>
-          <td class="d">${dFmt.format(asDate(b.depart))} ← ${dFmt.format(asDate(b.ret))}<small>${b.nights} ليلة · ${esc(CITY[b.city] || b.city)}${b.airline ? ' · ' + esc(b.airline) : ''}${pair(b)}</small></td>
+          <td class="d">${dFmt.format(asDate(b.depart))} ← ${dFmt.format(asDate(b.ret))}<small>${b.nights} ليلة · ${esc(cityOf(b))}${b.airline ? ' · ' + esc(b.airline) : ''}${pair(b)}</small></td>
           <td class="s">${esc(stops(b))}</td><td class="p">${money(b.price)}</td>
           <td class="k">${st.cfg.demo ? '<small>تجريبي</small>' : `${av ? `<a href="${esc(av)}" target="_blank" rel="noopener">${ab ? 'ذهاب' : 'Aviasales'}</a>` : ''}${ab ? `<a href="${esc(ab)}" target="_blank" rel="noopener">عودة</a>` : ''}<a href="${esc(gLink(b))}" target="_blank" rel="noopener">Google</a>`}</td></tr>`; }).join('')}
       </tbody></table></article>`;

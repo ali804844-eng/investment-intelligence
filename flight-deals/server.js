@@ -1,24 +1,30 @@
 'use strict';
 /*
  * Muscat -> Europe round-trip fare finder.
- * Zero-dependency Node (>=18) server: serves ./public and proxies the
- * Travelpayouts (Aviasales) Data API so the API token never reaches the browser.
+ * Zero-dependency Node (>=18) server: serves ./public and keeps API keys server-side.
  *
- *   TRAVELPAYOUTS_TOKEN=xxxx node server.js
+ *   SERPAPI_KEY=xxxx TRAVELPAYOUTS_TOKEN=yyyy node server.js
  *
- * Without a token the page runs in clearly-labelled demo mode.
+ * SERPAPI_KEY: live Google Flights prices (main source).
+ * TRAVELPAYOUTS_TOKEN: Aviasales cached prices, used alone or to fill months Google does not cover.
+ * Without either key the page runs in clearly-labelled demo mode.
  */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const COUNTRIES = require('./public/countries.js');
+const { googleSearch } = require('./google.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const TOKEN = process.env.TRAVELPAYOUTS_TOKEN || '';
+const SERPAPI_KEY = process.env.SERPAPI_KEY || '';
+const PROVIDER = SERPAPI_KEY ? 'google' : TOKEN ? 'travelpayouts' : 'demo';
 const ORIGIN = (process.env.ORIGIN || 'MCT').toUpperCase();
 const CURRENCY = (process.env.CURRENCY || 'omr').toLowerCase();
 const MONTHS = 7;
 const CACHE_TTL = (Number(process.env.CACHE_HOURS) || 3) * 3600e3;
+/* Google searches use paid quota, so they are kept longer */
+const GOOGLE_TTL = (Number(process.env.GOOGLE_CACHE_HOURS) || 6) * 3600e3;
 const MAX_PARALLEL = Number(process.env.MAX_PARALLEL) || 5;
 const API = 'https://api.travelpayouts.com/aviasales/v3/prices_for_dates';
 const PUBLIC = path.join(__dirname, 'public');
@@ -158,7 +164,26 @@ const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   try {
     if (u.pathname === '/api/config') {
-      return send(res, 200, { demo: !TOKEN, origin: ORIGIN, currency: CURRENCY.toUpperCase(), months: monthList() });
+      return send(res, 200, { demo: PROVIDER === 'demo', provider: PROVIDER, fallback: !!TOKEN, origin: ORIGIN, currency: CURRENCY.toUpperCase(), months: monthList() });
+    }
+    if (u.pathname === '/api/all') {
+      if (PROVIDER !== 'google') return send(res, 400, { error: 'SERPAPI_KEY is not set' });
+      let minN = Math.max(1, Math.min(30, parseInt(u.searchParams.get('min'), 10) || 7));
+      let maxN = Math.max(1, Math.min(30, parseInt(u.searchParams.get('max'), 10) || 14));
+      if (minN > maxN) [minN, maxN] = [maxN, minN];
+      const months = monthList();
+      const g = await googleSearch({ key: SERPAPI_KEY, origin: ORIGIN, currency: CURRENCY, months, minN, maxN, ttl: GOOGLE_TTL });
+      if (Object.keys(g.monthErrors).length === months.length) return send(res, 502, { error: Object.values(g.monthErrors)[0] });
+      /* fill cells Google left empty with Aviasales cached prices, labelled as such */
+      if (TOKEN) {
+        await Promise.all(COUNTRIES.map(async (c) => {
+          const cells = g.res[c.code].months;
+          if (cells.every((m) => m.best)) return;
+          const t = await searchCountry(c, minN, maxN);
+          t.months.forEach((m, i) => { if (!cells[i].best && m.best) cells[i].best = { ...m.best, src: 'aviasales' }; });
+        }));
+      }
+      return send(res, 200, { currency: CURRENCY.toUpperCase(), minN, maxN, months, res: g.res, monthErrors: g.monthErrors, unknown: g.unknown, searches: g.searches, fetchedAt: new Date().toISOString() });
     }
     if (u.pathname === '/api/country') {
       if (!TOKEN) return send(res, 503, { demo: true, error: 'TRAVELPAYOUTS_TOKEN is not set' });
@@ -185,5 +210,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Flight deals on http://localhost:${PORT}  (${TOKEN ? 'live data' : 'DEMO mode: set TRAVELPAYOUTS_TOKEN'})`);
+  const mode = { google: 'live Google Flights prices' + (TOKEN ? ' + Aviasales fill-in' : ''), travelpayouts: 'Aviasales cached prices', demo: 'DEMO mode: set SERPAPI_KEY' }[PROVIDER];
+  console.log(`Flight deals on http://localhost:${PORT}  (${mode})`);
 });
