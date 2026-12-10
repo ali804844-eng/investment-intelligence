@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صفقات طيران مسقط إلى أوروبا</title>
+<meta name="claude:search" content="Flight deal finder: one button searches the cheapest round-trip fares from Muscat to about forty European countries for the next seven months, with flexible stays of 7 to 14 nights. Shows a colour-coded fare calendar, the best deals, and a table per country. Arabic, right-to-left, sea-blue header with a route arc.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;700&display=swap">
+<style>
+/* VOICE: practical travel tool, calm and exact, like an airline fare desk.
+   IDEA: an airline fare calendar plus boarding-pass stubs for the best deals.
+   PICTURE: route arc Muscat -> Europe in the header; the colour-coded fare grid is the main picture.
+   COLOUR and TYPE: Gulf-sea blue band, warm sand panels, coral for the cheapest fare; Readex Pro + IBM Plex Sans Arabic.
+   LAYOUT: header band with the one button, progress, best deals, fare grid, then one table per country. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0c1a20);--ink:light-dark(#10232c,#e6eff1);--mute:light-dark(#5b6f77,#93a8b0);
+  --sea:light-dark(#0b5d73,#083341);--sea2:light-dark(#0e7590,#0b4456);--sand:light-dark(#f5f0e7,#132830);
+  --line:light-dark(#e3dccf,#21404b);--accent:#e5532d;--accentInk:#ffffff;
+  --cheap:light-dark(#bfe8dc,#0f5a4e);--dear:light-dark(#f7cbbf,#71301f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif;line-height:1.15;text-wrap:balance;margin:0}
+a{color:inherit}
+.wrap{max-width:1240px;margin-inline:auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.hero{background:var(--sea);color:#fff}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.hero h1{font-size:clamp(32px,4.6vw,50px)}
+.hero p{margin:12px 0 22px;color:#d5ecf2;max-width:56ch}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.ctrl label{display:grid;gap:4px;font-size:14px;color:#d5ecf2}
+.ctrl select{font:inherit;font-size:16px;height:48px;padding:0 12px;border-radius:10px;border:1px solid #ffffff55;background:var(--sea2);color:#fff}
+.go{font:600 18px "Readex Pro",sans-serif;height:56px;padding:0 28px;border:0;border-radius:12px;background:var(--accent);color:var(--accentInk);cursor:pointer;box-shadow:0 6px 0 #a8341a}
+.go:active{transform:translateY(3px);box-shadow:0 3px 0 #a8341a}
+.go:disabled{opacity:.7;cursor:progress}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+.art svg{width:100%;height:auto;display:block}
+.prog{margin-top:20px;display:none}.prog.on{display:block}
+.bar{height:10px;border-radius:6px;background:#ffffff26;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#ffd27a;transition:width .3s}
+.prog small{display:block;margin-top:6px;color:#d5ecf2}
+.note{background:var(--sand);border-bottom:1px solid var(--line);padding:12px max(5vw,16px);font-size:14px}
+.note b{color:var(--accent)}
+.empty{text-align:center;color:var(--mute);padding:40px 0}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:6px}
+.sub{color:var(--mute);margin:0 0 18px}
+.deals{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.pass{display:grid;grid-template-columns:1fr auto;background:var(--sand);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.pass .l{padding:14px 16px}.pass .r{padding:14px 12px;border-inline-start:2px dashed var(--line);display:grid;place-items:center;text-align:center}
+.pass h3{font-size:18px}.pass .m{color:var(--mute);font-size:14px}
+.price{font:700 22px "Readex Pro",sans-serif;white-space:nowrap}.price small{font-size:13px;font-weight:500}
+.pass.top{background:var(--accent);color:#fff;border-color:var(--accent)}.pass.top .m{color:#ffe3da}.pass.top .r{border-color:#ffffff88}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.tools input,.tools select{font:inherit;font-size:16px;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.tools input{flex:1 1 220px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+.grid td.c{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:500;cursor:default}
+.grid td.c.min{outline:2px solid var(--accent);outline-offset:-3px;font-weight:700}
+.grid td.n a{font-weight:600;text-decoration:none}.grid td.n a:hover{text-decoration:underline}
+.grid td.n>small{display:block;color:var(--mute);font-size:13px;white-space:nowrap}
+.legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-top:10px}
+.legend i{flex:0 0 160px;height:10px;border-radius:5px;background:linear-gradient(to left,var(--cheap),var(--dear))}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px;scroll-margin-top:16px}
+.card header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.card h3{font-size:20px}.card .cities{color:var(--mute);font-size:14px}
+.card td.p{white-space:nowrap;font-weight:600;text-align:end}
+.card tr.best td.p{color:var(--accent)}
+.card td.m,.card td.s{white-space:nowrap}.card td.d{font-size:14px}.card td.d small{color:var(--mute);display:block}
+.card td.k a{font-size:14px;white-space:nowrap;margin-inline-end:8px}
+.err{color:var(--accent);font-size:13px}
+.foot{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:820px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.art{order:-1;max-width:460px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}.go{width:100%}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}#plane{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band hero">
+  <div class="wrap">
+    <div>
+      <h1>أرخص رحلات مسقط إلى أوروبا</h1>
+      <p>بضغطة زر واحدة نبحث عن أرخص تذكرة ذهاب وعودة من مطار مسقط إلى نحو ٤٠ دولة أوروبية، لكل شهر من الأشهر السبعة القادمة، مع إقامة مرنة تختار لها الأرخص.</p>
+      <div class="ctrl">
+        <label>أقل مدة<select id="minN"></select></label>
+        <label>أطول مدة<select id="maxN"></select></label>
+        <button class="go" id="go" type="button">ابحث عن أفضل الصفقات</button>
+      </div>
+      <div class="prog" id="prog"><div class="bar"><i id="barI"></i></div><small id="progT"></small></div>
+    </div>
+    <div class="art" aria-hidden="true">
+      <svg viewBox="0 0 520 300">
+        <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>
+        <g fill="#ffffff14"><circle cx="110" cy="120" r="92"/><circle cx="430" cy="215" r="58"/></g>
+        <g id="dots" fill="#fff"></g>
+        <path id="arc" d="M440 215 C 360 40, 200 30, 120 110" fill="none" stroke="url(#g)" stroke-width="3" stroke-dasharray="8 8"/>
+        <circle cx="440" cy="215" r="10" fill="#e5532d" stroke="#fff" stroke-width="3"/>
+        <text x="440" y="252" fill="#fff" font-size="18" text-anchor="middle" font-family="Readex Pro">مسقط MCT</text>
+        <text x="110" y="246" fill="#d5ecf2" font-size="16" text-anchor="middle" font-family="Readex Pro">أوروبا</text>
+        <g id="plane"><path d="M-16 -2 L10 -2 Q17 0 10 2 L-16 2 Z M-1 -2 L-8 -13 L-3 -13 L7 -2 Z M-1 2 L-8 13 L-3 13 L7 2 Z M-13 -2 L-17 -8 L-13 -8 L-9 -2 Z M-13 2 L-17 8 L-13 8 L-9 2 Z" fill="#fff"/>
+          <animateMotion dur="7s" repeatCount="indefinite" rotate="auto"><mpath href="#arc"/></animateMotion></g>
+      </svg>
+    </div>
+  </div>
+</section>
+<div class="note" id="note"></div>
+<main id="out">
+  <div class="band"><div class="wrap empty" id="empty">اضغط «ابحث عن أفضل الصفقات» لتظهر الأسعار هنا: أرخص الصفقات، ثم تقويم الأسعار، ثم جدول لكل دولة.</div></div>
+</main>
+<footer class="band foot"><div class="wrap" id="foot"></div></footer>
+<script src="countries.js"></script>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COUNTRIES = window.COUNTRIES || [];
+const CITY = Object.fromEntries(COUNTRIES.flatMap((c) => c.cities));
+const mFmt = new Intl.DateTimeFormat('ar-u-nu-latn', { month: 'long', year: 'numeric' });
+const mShort = new Intl.DateTimeFormat('ar-u-nu-latn', { month: 'short' });
+const dFmt = new Intl.DateTimeFormat('ar-u-nu-latn', { day: 'numeric', month: 'short' });
+const asDate = (s) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +(s.slice(8, 10) || 1));
+const st = { cfg: null, res: {}, running: false, filter: '', sort: 'price', at: null };
+
+/* --- settings --- */
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+for (const id of ['minN', 'maxN']) $('#' + id).innerHTML = Array.from({ length: 21 }, (_, i) => i + 3).map((n) => `<option value="${n}">${n} ليلة</option>`).join('');
+$('#minN').value = store.get('minN', 7); $('#maxN').value = store.get('maxN', 14);
+
+function localMonths() {
+  const d = new Date();
+  return Array.from({ length: 7 }, (_, i) => { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`; });
+}
+const money = (p) => `${Math.round(p).toLocaleString('en')} <small>${st.cfg.currency === 'OMR' ? 'ر.ع.' : esc(st.cfg.currency)}</small>`;
+
+/* --- demo data (illustrative only, used when the server or token is missing) --- */
+const SEASON = [0, .9, .85, .9, 1, 1, 1.25, 1.4, 1.35, 1, .95, .85, 1.15];
+const AIR = ['QR', 'EK', 'TK', 'WY', 'EY', 'LH', 'GF', 'FZ'];
+function rnd(seed) { let x = 0; for (const ch of seed) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); }
+function demoCountry(c, minN, maxN) {
+  const today = new Date();
+  return { months: st.cfg.months.map((month) => {
+    const r = rnd(c.code + month);
+    if (r() < .06) return { month, best: null };
+    const [y, m] = month.split('-').map(Number);
+    const first = (y === today.getFullYear() && m === today.getMonth() + 1) ? today.getDate() + 2 : 1;
+    const day = Math.min(27, first + Math.floor(r() * Math.max(1, 26 - first)));
+    const n = minN + Math.floor(r() * (maxN - minN + 1));
+    const dep = new Date(y, m - 1, day), ret = new Date(y, m - 1, day + n);
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const city = c.cities[Math.floor(r() * c.cities.length)][0];
+    return { month, best: { price: Math.round(c.base * SEASON[m] * (.82 + r() * .4)), depart: iso(dep), ret: iso(ret), nights: n, airline: AIR[Math.floor(r() * AIR.length)], transfers: r() < .25 ? 0 : 1, returnTransfers: 1, city, link: null } };
+  }) };
+}
+
+/* --- search --- */
+async function loadCfg() {
+  try {
+    const r = await fetch('api/config', { cache: 'no-store' });
+    if (!r.ok) throw 0;
+    st.cfg = await r.json();
+  } catch { st.cfg = { demo: true, origin: 'MCT', currency: 'OMR', months: localMonths() }; }
+  $('#note').innerHTML = st.cfg.demo
+    ? '<b>وضع تجريبي:</b> الأسعار المعروضة توضيحية وليست حقيقية. لتظهر أسعار حقيقية شغّل الخادم المرفق مع مفتاح Travelpayouts (الشرح في ملف README).'
+    : 'بيانات حقيقية من Travelpayouts / Aviasales: أرخص أسعار وجدها المسافرون مؤخراً، للشخص الواحد، درجة سياحية. تأكد من السعر النهائي عند الحجز.';
+}
+
+async function fetchCountry(c, minN, maxN) {
+  if (st.cfg.demo) { await new Promise((r) => setTimeout(r, 40)); return demoCountry(c, minN, maxN); }
+  const r = await fetch(`api/country?code=${c.code}&min=${minN}&max=${maxN}`);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+async function run() {
+  if (st.running) return;
+  let minN = +$('#minN').value, maxN = +$('#maxN').value;
+  if (minN > maxN) { [minN, maxN] = [maxN, minN]; $('#minN').value = minN; $('#maxN').value = maxN; }
+  store.set('minN', minN); store.set('maxN', maxN);
+  st.running = true; st.res = {}; st.nights = [minN, maxN];
+  $('#go').disabled = true; $('#go').textContent = 'جارٍ البحث…'; $('#prog').classList.add('on');
+  await loadCfg();
+  let done = 0; const list = COUNTRIES.slice(); const total = list.length;
+  const tick = () => { $('#barI').style.width = (done / total * 100) + '%'; $('#progT').textContent = `تم فحص ${done} من ${total} دولة × ${st.cfg.months.length} أشهر`; };
+  tick();
+  const worker = async () => {
+    while (list.length) {
+      const c = list.shift();
+      try { st.res[c.code] = await fetchCountry(c, minN, maxN); }
+      catch (e) { st.res[c.code] = { error: e.message, months: st.cfg.months.map((month) => ({ month, best: null })) }; }
+      done++; tick(); render();
+    }
+  };
+  await Promise.all(Array.from({ length: st.cfg.demo ? 8 : 4 }, worker));
+  st.at = new Date(); st.running = false;
+  $('#go').disabled = false; $('#go').textContent = 'ابحث مجدداً';
+  $('#progT').textContent = `اكتمل البحث: ${total} دولة · ${st.at.toLocaleString('ar-u-nu-latn')}`;
+  render();
+  if (!st.cfg.demo) store.set('last', { cfg: st.cfg, res: st.res, at: st.at.toISOString(), nights: st.nights });
+}
+
+/* --- render --- */
+const minOf = (code) => { const ps = (st.res[code]?.months || []).map((m) => m.best?.price).filter((p) => p != null); return ps.length ? Math.min(...ps) : Infinity; };
+const stops = (b) => b.transfers == null ? '' : b.transfers === 0 ? 'مباشر' : `${b.transfers} توقف`;
+const gLink = (b) => 'https://www.google.com/travel/flights?q=' + encodeURIComponent(`Flights from ${st.cfg.origin} to ${b.city} on ${b.depart} through ${b.ret}`);
+const safeUrl = (u) => (typeof u === 'string' && u.startsWith('https://')) ? u : null;
+
+function render() {
+  const done = COUNTRIES.filter((c) => st.res[c.code]);
+  if (!done.length) return;
+  const all = done.flatMap((c) => st.res[c.code].months.filter((m) => m.best).map((m) => ({ c, ...m })));
+  const prices = all.map((x) => x.best.price);
+  const lo = Math.min(...prices), hi = Math.max(...prices);
+  const heat = (p) => `color-mix(in oklab, var(--cheap), var(--dear) ${hi > lo ? Math.round((p - lo) / (hi - lo) * 100) : 0}%)`;
+  const q = st.filter.trim();
+  let rows = done.filter((c) => !q || c.ar.includes(q) || c.cities.some(([k, n]) => n.includes(q) || k.includes(q.toUpperCase())));
+  rows = st.sort === 'name' ? rows.sort((a, b) => a.ar.localeCompare(b.ar, 'ar')) : rows.sort((a, b) => minOf(a.code) - minOf(b.code));
+  const [minN, maxN] = st.nights;
+
+  const deals = all.slice().sort((a, b) => a.best.price - b.best.price).slice(0, 6).map((x, i) => `
+    <article class="pass${i === 0 ? ' top' : ''}"><div class="l"><h3>${esc(x.c.ar)}</h3>
+      <div class="m">${esc(CITY[x.best.city] || x.best.city)} · ${dFmt.format(asDate(x.best.depart))} ← ${dFmt.format(asDate(x.best.ret))}</div>
+      <div class="m">${x.best.nights} ليلة · ${esc(stops(x.best))}</div></div>
+      <div class="r"><div class="price">${money(x.best.price)}</div><a class="m" href="#c-${x.c.code}">التفاصيل</a></div></article>`).join('');
+
+  const head = st.cfg.months.map((m) => `<th>${mShort.format(asDate(m))}<br><small>${m.slice(0, 4)}</small></th>`).join('');
+  const grid = rows.map((c) => {
+    const ms = st.res[c.code].months, mn = minOf(c.code);
+    return `<tr><td class="n"><a href="#c-${c.code}">${esc(c.ar)}</a><small>${mn < Infinity ? 'من ' + money(mn) : (st.res[c.code].error ? 'تعذّر الجلب' : 'لا أسعار')}</small></td>${ms.map((m) => m.best
+      ? `<td class="c${m.best.price === mn ? ' min' : ''}" style="background:${heat(m.best.price)}" title="${esc(CITY[m.best.city] || m.best.city)} · ${m.best.depart} → ${m.best.ret} · ${m.best.nights} ليلة">${Math.round(m.best.price).toLocaleString('en')}</td>`
+      : '<td class="c" title="لا توجد أسعار مخزّنة لهذا الشهر">—</td>').join('')}</tr>`;
+  }).join('');
+
+  const cards = rows.map((c) => {
+    const r = st.res[c.code], mn = minOf(c.code);
+    return `<article class="card" id="c-${c.code}"><header><h3>${esc(c.ar)}</h3><span class="cities">${c.cities.map(([k, n]) => `${esc(n)} ${k}`).join(' · ')}</span></header>
+      ${r.error ? `<p class="err">تعذّر جلب الأسعار: ${esc(r.error)}</p>` : ''}
+      <table class="stack"><thead><tr><th>الشهر</th><th>الرحلة</th><th>التوقف</th><th style="text-align:end">السعر</th><th>احجز</th></tr></thead><tbody>
+      ${r.months.map((m) => { const b = m.best; if (!b) return `<tr><td class="m">${mFmt.format(asDate(m.month))}</td><td class="d" colspan="4"><small>لا توجد رحلة بين ${minN} و${maxN} ليلة في البيانات</small></td></tr>`;
+        const av = safeUrl(b.link);
+        return `<tr${b.price === mn ? ' class="best"' : ''}><td class="m">${mFmt.format(asDate(m.month))}</td>
+          <td class="d">${dFmt.format(asDate(b.depart))} ← ${dFmt.format(asDate(b.ret))}<small>${b.nights} ليلة · ${esc(CITY[b.city] || b.city)}${b.airline ? ' · ' + esc(b.airline) : ''}</small></td>
+          <td class="s">${esc(stops(b))}</td><td class="p">${money(b.price)}</td>
+          <td class="k">${st.cfg.demo ? '<small>تجريبي</small>' : `${av ? `<a href="${esc(av)}" target="_blank" rel="noopener">Aviasales</a>` : ''}<a href="${esc(gLink(b))}" target="_blank" rel="noopener">Google</a>`}</td></tr>`; }).join('')}
+      </tbody></table></article>`;
+  }).join('');
+
+  $('#out').innerHTML = `
+  <section class="band"><div class="wrap"><h2>أرخص ${Math.min(6, all.length)} صفقات</h2>
+    <p class="sub">ذهاب وعودة من ${esc(st.cfg.origin)} · إقامة ${minN}–${maxN} ليلة${st.running ? ' · البحث مستمر…' : ''}</p><div class="deals">${deals || '<p class="sub">لا توجد أسعار بعد.</p>'}</div></div></section>
+  <section class="band" style="background:var(--sand)"><div class="wrap"><h2>تقويم الأسعار: كل دولة × كل شهر</h2>
+    <p class="sub">أرخص سعر ذهاب وعودة لكل شهر. الإطار البرتقالي = أرخص شهر للدولة. مرّر المؤشر على الخانة لترى التواريخ.</p>
+    <div class="tools"><input id="q" type="search" placeholder="ابحث عن دولة أو مدينة" value="${esc(st.filter)}" aria-label="بحث">
+      <select id="sort" aria-label="الترتيب"><option value="price">الأرخص أولاً</option><option value="name">أبجدياً</option></select></div>
+    <div class="scroll"><table class="grid"><thead><tr><th>الدولة</th>${head}</tr></thead><tbody>${grid}</tbody></table></div>
+    <div class="legend"><span>أرخص</span><i></i><span>أغلى</span></div></div></section>
+  <section class="band"><div class="wrap"><h2>جدول كل دولة</h2><p class="sub">لكل شهر: أفضل تاريخ ذهاب وعودة ضمن المدة التي اخترتها، والمدينة وشركة الطيران.</p><div class="cards">${cards}</div></div></section>`;
+  $('#sort').value = st.sort;
+  $('#q').oninput = (e) => { st.filter = e.target.value; const pos = e.target.selectionStart; render(); const i = $('#q'); i.focus(); i.setSelectionRange(pos, pos); };
+  $('#sort').onchange = (e) => { st.sort = e.target.value; render(); };
+}
+
+$('#go').addEventListener('click', run);
+$('#foot').innerHTML = 'المصدر: Travelpayouts Data API (أسعار مخزّنة من عمليات بحث حديثة على Aviasales). الأسعار تقريبية وقد تتغير؛ السعر النهائي يظهر في موقع الحجز. المدن المعتمدة لكل دولة مذكورة بجانب اسمها.';
+
+/* dots for Europe in the header art */
+$('#dots').innerHTML = [[70,80],[95,62],[120,90],[150,70],[88,118],[135,128],[165,104],[60,140],[110,160],[178,140],[140,46]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4"/>`).join('');
+
+/* reopen with the last real search, if any */
+(async () => {
+  await loadCfg();
+  const last = store.get('last', null);
+  if (last && !st.cfg.demo && last.cfg?.months?.[0] === st.cfg.months[0]) {
+    Object.assign(st, { res: last.res, nights: last.nights, at: new Date(last.at) });
+    $('#prog').classList.add('on'); $('#barI').style.width = '100%';
+    $('#progT').textContent = `آخر بحث: ${st.at.toLocaleString('ar-u-nu-latn')} · اضغط الزر لتحديث الأسعار`;
+    render();
+  }
+})();
+}
+</script>
+</body>
+</html>
